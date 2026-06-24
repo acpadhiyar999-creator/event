@@ -129,6 +129,14 @@ export default function Settings() {
                 {newField.field_type === "dropdown" && <div className="col-span-2"><Label>Options (comma-separated)</Label>
                   <Input value={(newField.options || []).join(",")} onChange={e=>setNewField({...newField, options: e.target.value.split(",").map(s=>s.trim())})} />
                 </div>}
+                <div className="col-span-2 flex items-center gap-2">
+                  <input type="checkbox" id="show_in_invoice" checked={newField.show_in_invoice || false} onChange={e=>setNewField({...newField, show_in_invoice: e.target.checked})} data-testid="cf-show-invoice" />
+                  <label htmlFor="show_in_invoice" className="text-sm">Show in invoice PDF</label>
+                </div>
+                <div className="col-span-2 flex items-center gap-2">
+                  <input type="checkbox" id="cf_required" checked={newField.required || false} onChange={e=>setNewField({...newField, required: e.target.checked})} />
+                  <label htmlFor="cf_required" className="text-sm">Required field</label>
+                </div>
               </div>
               <Button onClick={addField} className="bg-zinc-950 hover:bg-zinc-800" data-testid="add-field-btn">Add field</Button>
               <div className="mt-6 space-y-2">{fields.map(f => <div key={f.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><span>{f.field_name} <span className="text-xs text-zinc-500 ml-2">{f.field_type} • {f.field_category}</span></span><button onClick={()=>delField(f.id)}><Trash2 className="w-4 h-4 text-zinc-400 hover:text-red-500" /></button></div>)}</div>

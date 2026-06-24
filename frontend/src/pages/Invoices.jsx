@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtDate, fmtMoney } from "@/lib/auth";
 import { PageHeader, StatusBadge, EmptyState } from "@/components/Common";
+import Pagination, { usePaged } from "@/components/Pagination";
 
 export default function Invoices() {
   const [items, setItems] = useState([]);
+  const [page, setPage] = useState(1);
   useEffect(() => { api.get("/invoices").then(r => setItems(r.data)); }, []);
+  const { slice, pages, total } = usePaged(items, page);
   const outstanding = items.reduce((s, i) => s + (Number(i.amount_outstanding) || 0), 0);
   const paid = items.reduce((s, i) => s + (Number(i.amount_paid) || 0), 0);
 
@@ -27,7 +30,7 @@ export default function Invoices() {
                 <th className="text-left px-4 py-3 font-medium">Status</th><th className="text-left px-4 py-3 font-medium">Payment</th>
               </tr></thead>
               <tbody>
-                {items.map(i => (
+                {slice.map(i => (
                   <tr key={i.id} className="border-b border-zinc-100 hover:bg-zinc-50" data-testid={`invoice-row-${i.id}`}>
                     <td className="px-4 py-4"><Link to={`/app/invoices/${i.id}`} className="font-mono font-medium hover:underline">{i.invoice_number}</Link></td>
                     <td className="px-4 py-4">{i.client?.name}</td>
@@ -39,6 +42,7 @@ export default function Invoices() {
                 ))}
               </tbody>
             </table>
+            <div className="px-4 pb-4"><Pagination page={page} pages={pages} total={total} onChange={setPage} /></div>
           </div>}
       </div>
     </div>

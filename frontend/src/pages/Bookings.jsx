@@ -4,6 +4,7 @@ import { api, fmtDate } from "@/lib/auth";
 import { PageHeader, StatusBadge, EmptyState } from "@/components/Common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import Pagination, { usePaged } from "@/components/Pagination";
 import { Plus, Search, ChevronLeft, ChevronRight, LayoutList, CalendarDays } from "lucide-react";
 
 function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
@@ -70,8 +71,10 @@ export default function Bookings() {
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
   const [view, setView] = useState("list");
+  const [page, setPage] = useState(1);
   useEffect(() => { api.get("/bookings").then(r => setItems(r.data)); }, []);
   const filtered = items.filter(b => !q || (b.client?.name || "").toLowerCase().includes(q.toLowerCase()) || (b.event_type?.name || "").toLowerCase().includes(q.toLowerCase()));
+  const { slice, pages, total } = usePaged(filtered, page);
 
   return (
     <div>
@@ -105,7 +108,7 @@ export default function Bookings() {
                   <th className="text-left px-4 py-3 font-medium">Status</th>
                 </tr></thead>
                 <tbody>
-                  {filtered.map(b => (
+                  {slice.map(b => (
                     <tr key={b.id} className="border-b border-zinc-100 hover:bg-zinc-50 transition-colors">
                       <td className="px-4 py-4"><Link to={`/app/bookings/${b.id}`} className="font-medium hover:underline" data-testid={`booking-row-${b.id}`}>{b.event_type?.name}</Link></td>
                       <td className="px-4 py-4 text-zinc-600">{b.client?.name}</td>
@@ -116,6 +119,7 @@ export default function Bookings() {
                   ))}
                 </tbody>
               </table>
+              <div className="px-4 pb-4"><Pagination page={page} pages={pages} total={total} onChange={setPage} /></div>
             </div>
           )}
       </div>

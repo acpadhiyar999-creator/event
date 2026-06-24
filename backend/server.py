@@ -190,6 +190,7 @@ class CustomFieldIn(BaseModel):
     default_value: Optional[str] = ""
     options: List[str] = []
     display_order: int = 0
+    show_in_invoice: bool = False
 
 
 class ClientIn(BaseModel):
@@ -343,6 +344,25 @@ def calc_invoice_totals(line_items: List[dict], discount_amount: float, discount
 # ============================================================
 # AUTH ROUTES
 # ============================================================
+class ProfileUpdate(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+    password: Optional[str] = None
+
+
+@api.put("/auth/profile")
+async def update_profile(data: ProfileUpdate, user: dict = Depends(get_current_user)):
+    updates = {k: v for k, v in data.model_dump().items() if v not in [None, ""] and k != "password"}
+    if data.password:
+        if len(data.password) < 8:
+            raise HTTPException(400, "Password must be at least 8 characters")
+        updates["password_hash"] = hash_password(data.password)
+    await db.users.update_one({"id": user["id"]}, {"$set": updates})
+    u = await db.users.find_one({"id": user["id"]}, {"password_hash": 0})
+    return strip_id(u)
+
+
 @api.post("/auth/register")
 async def register(data: RegisterIn, response: Response):
     email = data.email.lower()

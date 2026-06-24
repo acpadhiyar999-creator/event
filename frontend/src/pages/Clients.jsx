@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import Pagination, { usePaged } from "@/components/Pagination";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -62,7 +63,7 @@ export default function Clients() {
                 <th className="text-left px-4 py-3 font-medium">Bookings</th><th className="text-left px-4 py-3 font-medium">Last</th><th></th>
               </tr></thead>
               <tbody>
-                {items.map(c => (
+                {slice.map(c => (
                   <tr key={c.id} className="border-b border-zinc-100 hover:bg-zinc-50" data-testid={`client-row-${c.id}`}>
                     <td className="px-4 py-4 font-medium">{c.name}</td>
                     <td className="px-4 py-4 font-mono text-xs text-zinc-600">{c.phone}</td>
@@ -77,7 +78,13 @@ export default function Clients() {
                 ))}
               </tbody>
             </table>
+            <div className="px-4 pb-4"><Pagination page={page} pages={pages} total={total} onChange={setPage} /></div>
           </div>}
+      </div>
+    </div>
+  );
+}
+
       </div>
     </div>
   );

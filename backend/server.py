@@ -127,8 +127,23 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    email: Optional[str] = None
+    mobile: Optional[str] = None
     password: str
+
+
+class ProfileUpdateIn(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    password: Optional[str] = None
+
+
+class PlanAssignIn(BaseModel):
+    plan: str  # trial, monthly, quarterly, yearly, custom
+    custom_price: Optional[float] = None
+    duration_days: int = 30
 
 
 class CompanyTypeIn(BaseModel):
@@ -170,6 +185,7 @@ class CustomFieldIn(BaseModel):
     field_category: str  # event, client
     event_type_id: Optional[str] = None
     required: bool = False
+    show_in_invoice: bool = False
     help_text: Optional[str] = ""
     default_value: Optional[str] = ""
     options: List[str] = []
@@ -297,7 +313,7 @@ class SendCommunicationIn(BaseModel):
 
 
 # ---------- Calculation helpers ----------
-def calc_invoice_totals(line_items: List[dict], discount_amount: float, discount_percentage: float, tax_rate: float) -> dict:
+def calc_invoice_totals(line_items: List[dict], discount_amount: float, discount_percentage: float, tax_rate: float, gst_mode: str = "excluded") -> dict:
     subtotal = sum(float(it.get("quantity", 0)) * float(it.get("rate", 0)) for it in line_items)
     for it in line_items:
         it["amount"] = float(it.get("quantity", 0)) * float(it.get("rate", 0))
@@ -305,8 +321,16 @@ def calc_invoice_totals(line_items: List[dict], discount_amount: float, discount
     if discount_percentage and discount_percentage > 0:
         discount = subtotal * (float(discount_percentage) / 100.0)
     subtotal_after = max(subtotal - discount, 0)
-    tax_amount = subtotal_after * (float(tax_rate or 0) / 100.0)
-    total = subtotal_after + tax_amount
+    tr = float(tax_rate or 0)
+    if gst_mode == "none":
+        tax_amount = 0; total = subtotal_after
+    elif gst_mode == "included":
+        # entered rate already contains GST; back-calculate
+        tax_amount = subtotal_after - (subtotal_after / (1 + tr / 100.0)) if tr > 0 else 0
+        total = subtotal_after
+    else:  # excluded
+        tax_amount = subtotal_after * (tr / 100.0)
+        total = subtotal_after + tax_amount
     return {
         "subtotal": round(subtotal, 2),
         "discount_amount": round(discount, 2),
@@ -346,8 +370,11 @@ async def register(data: RegisterIn, response: Response):
         "invoice_prefix": "INV",
         "invoice_start_number": 1,
         "next_invoice_number": 1,
-        "subscription_plan": "starter",
+        "subscription_plan": "trial",
         "subscription_status": "active",
+        "trial_started_at": now_iso(),
+        "subscription_expires_at": (datetime.now(timezone.utc) + timedelta(days=14)).isoformat(),
+        "gst_mode": "excluded",
         "onboarding_complete": False,
         "created_at": now_iso(),
         "updated_at": now_iso(),
@@ -380,8 +407,10 @@ async def register(data: RegisterIn, response: Response):
 
 @api.post("/auth/login")
 async def login(data: LoginIn, response: Response):
-    email = data.email.lower()
-    user = await db.users.find_one({"email": email})
+    if not data.email and not data.mobile:
+        raise HTTPException(400, "Email or mobile required")
+    q = {"email": data.email.lower()} if data.email else {"phone": data.mobile}
+    user = await db.users.find_one(q)
     if not user or not verify_password(data.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     if user.get("status") != "active":
@@ -590,6 +619,13 @@ async def change_role(user_id: str, payload: dict, user: dict = Depends(get_curr
     role = payload.get("role")
     if role not in ["admin", "manager", "employee", "viewer"]:
         raise HTTPException(400, "Invalid role")
+    if user_id == user["id"] and role != "admin":
+        raise HTTPException(400, "You cannot downgrade your own admin role")
+    target = await db.users.find_one({"id": user_id, "company_id": user["company_id"]})
+    if target and target.get("role") == "admin" and role != "admin":
+        admin_count = await db.users.count_documents({"company_id": user["company_id"], "role": "admin", "status": "active"})
+        if admin_count <= 1:
+            raise HTTPException(400, "Must keep at least one admin")
     await db.users.update_one({"id": user_id, "company_id": user["company_id"]}, {"$set": {"role": role}})
     return {"ok": True}
 
@@ -739,8 +775,10 @@ async def create_invoice(data: InvoiceIn, user: dict = Depends(get_current_user)
     booking = await db.bookings.find_one({"id": data.booking_id, "company_id": user["company_id"]})
     if not booking:
         raise HTTPException(404, "Booking not found")
+    company = await db.companies.find_one({"id": user["company_id"]})
+    gst_mode = (company or {}).get("gst_mode", "excluded")
     line_items = [li.model_dump() for li in data.line_items]
-    totals = calc_invoice_totals(line_items, data.discount_amount, data.discount_percentage, data.tax_rate)
+    totals = calc_invoice_totals(line_items, data.discount_amount, data.discount_percentage, data.tax_rate, gst_mode)
     inv_number = await _next_invoice_number(user["company_id"])
     doc = {
         "id": new_id(),
@@ -791,8 +829,9 @@ async def update_invoice(invoice_id: str, data: InvoiceUpdate, user: dict = Depe
     # Manager can edit only draft/changes_requested. Admin can edit any.
     if user["role"] not in ["admin", "manager"]:
         raise HTTPException(403, "Forbidden")
+    # Only admin can edit approved/sent/paid invoices
     if user["role"] == "manager" and inv["status"] not in ["draft", "changes_requested", "rejected"]:
-        raise HTTPException(403, "Cannot edit submitted invoice")
+        raise HTTPException(403, "Only admin can edit approved invoices")
     updates: dict = {}
     if data.line_items is not None:
         line_items = [li.model_dump() for li in data.line_items]
@@ -983,6 +1022,30 @@ async def invoice_pdf(invoice_id: str, user: dict = Depends(get_current_user)):
         story.append(Spacer(1, 16))
         story.append(Paragraph("NOTES", label))
         story.append(Paragraph(inv["notes"], normal))
+
+    # Show event custom fields marked show_in_invoice
+    if booking:
+        cfs = await db.custom_fields.find({"company_id": user["company_id"], "event_type_id": booking.get("event_type_id"), "show_in_invoice": True, "deleted_at": None}).to_list(50)
+        if cfs:
+            story.append(Spacer(1, 14))
+            story.append(Paragraph("EVENT DETAILS", label))
+            cfv = booking.get("custom_field_values", {})
+            for f in cfs:
+                v = cfv.get(f["field_name"], "—")
+                story.append(Paragraph(f"<b>{f['field_name']}:</b> {v}", normal))
+
+    # Payment history
+    pays = await db.payments.find({"invoice_id": invoice_id}).to_list(50)
+    if pays:
+        story.append(Spacer(1, 14))
+        story.append(Paragraph("PAYMENT HISTORY", label))
+        prows = [["Date", "Method", "Reference", "Amount"]]
+        for p in pays:
+            prows.append([p.get("payment_date", ""), p.get("payment_method", ""), p.get("payment_reference", "") or "—", f"{company.get('currency', 'INR')} {p.get('amount', 0):,.2f}"])
+        prows.append(["", "", "Outstanding", f"{company.get('currency', 'INR')} {inv.get('amount_outstanding', 0):,.2f}"])
+        ptbl = Table(prows, colWidths=[35*mm, 35*mm, 50*mm, 30*mm])
+        ptbl.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#F3F4F6")),("FONTSIZE",(0,0),(-1,-1),8),("BOX",(0,0),(-1,-1),0.5,colors.HexColor("#E5E5E5")),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),("LINEABOVE",(0,-1),(-1,-1),0.5,colors.HexColor("#0A0A0A"))]))
+        story.append(ptbl)
 
     if inv.get("terms_conditions"):
         story.append(Spacer(1, 14))

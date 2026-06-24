@@ -47,6 +47,9 @@ export default function InvoiceDetail() {
         actions={<>
           <StatusBadge status={inv.status} />
           <Button variant="outline" onClick={downloadPDF} data-testid="inv-pdf"><Download className="w-4 h-4 mr-1" />PDF</Button>
+          {["draft", "rejected", "changes_requested"].includes(inv.status) && (
+            <Button variant="outline" onClick={()=>window.location.href=`/app/invoices/${id}/edit`} data-testid="inv-edit">Edit</Button>
+          )}
           {["approved", "sent", "partial"].includes(inv.status) && (
             <Dialog open={sendOpen} onOpenChange={setSendOpen}>
               <DialogTrigger asChild><Button variant="outline" data-testid="inv-send"><Send className="w-4 h-4 mr-1" />Send</Button></DialogTrigger>

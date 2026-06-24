@@ -584,6 +584,16 @@ async def create_client(data: ClientIn, user: dict = Depends(get_current_user)):
     return strip_id(doc)
 
 
+@api.put("/users/{user_id}/role")
+async def change_role(user_id: str, payload: dict, user: dict = Depends(get_current_user)):
+    await require_role(user, ["admin"])
+    role = payload.get("role")
+    if role not in ["admin", "manager", "employee", "viewer"]:
+        raise HTTPException(400, "Invalid role")
+    await db.users.update_one({"id": user_id, "company_id": user["company_id"]}, {"$set": {"role": role}})
+    return {"ok": True}
+
+
 @api.put("/clients/{client_id}")
 async def update_client(client_id: str, data: ClientIn, user: dict = Depends(get_current_user)):
     await require_role(user, ["admin", "manager"])
@@ -1121,12 +1131,21 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
 
     today = datetime.now(timezone.utc).date()
     month_start = today.replace(day=1).isoformat()
-    bookings_month = [b for b in bookings if (b.get("event_date") or "") >= month_start]
+    # month_end = first day of next month
+    if today.month == 12:
+        month_end_dt = today.replace(year=today.year + 1, month=1, day=1)
+    else:
+        month_end_dt = today.replace(month=today.month + 1, day=1)
+    month_end = month_end_dt.isoformat()
+    today_iso = today.isoformat()
+    bookings_month = [b for b in bookings if (b.get("event_date") or "") >= month_start and (b.get("event_date") or "") < month_end]
+    today_events = [b for b in bookings if (b.get("event_date") or "") == today_iso]
     revenue_month = sum(float(i.get("total_amount", 0)) for i in invoices if i.get("status") in ["approved", "sent", "paid"] and (i.get("invoice_date") or "") >= month_start)
     outstanding = sum(float(i.get("amount_outstanding", 0)) for i in invoices if i.get("payment_status") in ["unpaid", "partial"])
     pending_approvals = sum(1 for i in invoices if i.get("status") == "pending_approval")
-    upcoming = [b for b in bookings if (b.get("event_date") or "") >= today.isoformat() and b.get("status") in ["pending", "confirmed"]]
+    upcoming = [b for b in bookings if today_iso <= (b.get("event_date") or "") < month_end and b.get("status") in ["pending", "confirmed"]]
     upcoming.sort(key=lambda x: x.get("event_date", ""))
+    upcoming = upcoming[:20]
 
     by_status: dict = {}
     for b in bookings:
@@ -1153,19 +1172,23 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
             et_chart.append({"name": et.get("name"), "count": cnt})
     et_chart.sort(key=lambda x: -x["count"])
 
-    # enrich upcoming
-    upc_out = []
-    for b in upcoming[:5]:
-        strip_id(b)
-        c = await db.clients.find_one({"id": b.get("client_id")}, {"name": 1})
-        et = await db.event_types.find_one({"id": b.get("event_type_id")}, {"name": 1})
-        b["client_name"] = c.get("name") if c else ""
-        b["event_type_name"] = et.get("name") if et else ""
-        upc_out.append(b)
+    async def enrich(lst):
+        out = []
+        for b in lst:
+            strip_id(b)
+            c = await db.clients.find_one({"id": b.get("client_id")}, {"name": 1, "phone": 1})
+            et = await db.event_types.find_one({"id": b.get("event_type_id")}, {"name": 1, "icon": 1})
+            b["client_name"] = c.get("name") if c else ""
+            b["client_phone"] = c.get("phone") if c else ""
+            b["event_type_name"] = et.get("name") if et else ""
+            b["event_type_icon"] = et.get("icon", "") if et else ""
+            out.append(b)
+        return out
 
     return {
         "totals": {
             "bookings_month": len(bookings_month),
+            "today_count": len(today_events),
             "revenue_month": round(revenue_month, 2),
             "pending_approvals": pending_approvals,
             "upcoming_count": len(upcoming),
@@ -1175,7 +1198,8 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
         "by_status": by_status,
         "revenue_chart": revenue_chart,
         "event_type_chart": et_chart[:5],
-        "upcoming": upc_out,
+        "today_events": await enrich(today_events),
+        "upcoming": await enrich(upcoming),
     }
 
 

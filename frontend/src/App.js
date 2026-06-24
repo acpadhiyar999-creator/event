@@ -53,6 +53,7 @@ function App() {
             <Route path="clients" element={<Clients />} />
             <Route path="invoices" element={<Invoices />} />
             <Route path="invoices/new" element={<InvoiceForm />} />
+            <Route path="invoices/:id/edit" element={<InvoiceForm />} />
             <Route path="invoices/:id" element={<InvoiceDetail />} />
             <Route path="settings" element={<Settings />} />
             <Route path="activity" element={<Activity />} />

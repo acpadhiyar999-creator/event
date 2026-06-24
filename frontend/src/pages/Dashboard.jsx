@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fmtMoney, fmtDate } from "@/lib/auth";
 import { PageHeader, StatusBadge } from "@/components/Common";
 import { Button } from "@/components/ui/button";
-import { ArrowUpRight, Calendar, Wallet, FileCheck, Users } from "lucide-react";
+import { ArrowUpRight, Calendar, Wallet, FileCheck, Users, Clock } from "lucide-react";
 import { BarChart, Bar, ResponsiveContainer, XAxis, YAxis, Tooltip, LineChart, Line } from "recharts";
 
 export default function Dashboard() {
@@ -11,10 +11,10 @@ export default function Dashboard() {
   useEffect(() => { api.get("/dashboard/stats").then(r => setStats(r.data)).catch(() => {}); }, []);
 
   const kpis = [
-    { label: "Revenue this month", value: stats ? fmtMoney(stats.totals.revenue_month) : "—", icon: Wallet, test: "kpi-revenue" },
+    { label: "Today's events", value: stats?.totals.today_count ?? "—", icon: Clock, test: "kpi-today" },
     { label: "Bookings this month", value: stats?.totals.bookings_month ?? "—", icon: Calendar, test: "kpi-bookings" },
+    { label: "Revenue this month", value: stats ? fmtMoney(stats.totals.revenue_month) : "—", icon: Wallet, test: "kpi-revenue" },
     { label: "Pending approvals", value: stats?.totals.pending_approvals ?? "—", icon: FileCheck, test: "kpi-pending" },
-    { label: "Active clients", value: stats?.totals.clients ?? "—", icon: Users, test: "kpi-clients" },
   ];
 
   return (
@@ -33,6 +33,25 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
+
+        {(stats?.today_events?.length || 0) > 0 && (
+          <div className="border border-zinc-200 rounded-md">
+            <div className="p-6 border-b border-zinc-200"><h3 className="font-display text-lg">Today's events</h3></div>
+            <table className="w-full text-sm">
+              <tbody>
+                {stats.today_events.map(b => (
+                  <tr key={b.id} className="border-b border-zinc-100 hover:bg-zinc-50">
+                    <td className="px-6 py-3 font-mono text-xs">{b.start_time}</td>
+                    <td className="px-6 py-3"><Link to={`/app/bookings/${b.id}`} className="font-medium hover:underline">{b.event_type_name}</Link></td>
+                    <td className="px-6 py-3 text-zinc-600">{b.client_name}</td>
+                    <td className="px-6 py-3 text-zinc-500 truncate max-w-xs">{b.location}</td>
+                    <td className="px-6 py-3"><StatusBadge status={b.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 border border-zinc-200 rounded-md p-6">
@@ -64,7 +83,7 @@ export default function Dashboard() {
 
         <div className="border border-zinc-200 rounded-md">
           <div className="flex items-center justify-between p-6 border-b border-zinc-200">
-            <h3 className="font-display text-lg">Upcoming bookings</h3>
+            <h3 className="font-display text-lg">Upcoming this month <span className="text-xs text-zinc-500 ml-2">({stats?.upcoming?.length || 0} of max 20)</span></h3>
             <Link to="/app/bookings" className="text-xs font-medium flex items-center gap-1">View all <ArrowUpRight className="w-3 h-3" /></Link>
           </div>
           <table className="w-full text-sm">
@@ -77,15 +96,13 @@ export default function Dashboard() {
             <tbody>
               {(stats?.upcoming || []).map(b => (
                 <tr key={b.id} className="border-b border-zinc-100 hover:bg-zinc-50">
-                  <td className="px-6 py-4">
-                    <Link to={`/app/bookings/${b.id}`} className="font-medium hover:underline" data-testid={`upcoming-${b.id}`}>{b.event_type_name}</Link>
-                  </td>
+                  <td className="px-6 py-4"><Link to={`/app/bookings/${b.id}`} className="font-medium hover:underline" data-testid={`upcoming-${b.id}`}>{b.event_type_name}</Link></td>
                   <td className="px-6 py-4 text-zinc-600">{b.client_name}</td>
                   <td className="px-6 py-4 font-mono text-xs">{fmtDate(b.event_date)} • {b.start_time}</td>
                   <td className="px-6 py-4"><StatusBadge status={b.status} /></td>
                 </tr>
               ))}
-              {(stats?.upcoming || []).length === 0 && <tr><td colSpan={4} className="p-12 text-center text-sm text-zinc-500">No upcoming bookings.</td></tr>}
+              {(stats?.upcoming || []).length === 0 && <tr><td colSpan={4} className="p-12 text-center text-sm text-zinc-500">No upcoming bookings this month.</td></tr>}
             </tbody>
           </table>
         </div>

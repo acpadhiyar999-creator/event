@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import { api, formatErr, fmtMoney } from "@/lib/auth";
 import { PageHeader } from "@/components/Common";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { toast } from "sonner";
 
 export default function InvoiceForm() {
   const [params] = useSearchParams();
+  const { id } = useParams();
   const nav = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [form, setForm] = useState({
@@ -25,13 +26,26 @@ export default function InvoiceForm() {
 
   useEffect(() => { api.get("/bookings").then(r => setBookings(r.data)); }, []);
   useEffect(() => {
-    if (form.booking_id) {
+    if (id) {
+      api.get(`/invoices/${id}`).then(r => {
+        const i = r.data;
+        setForm({
+          booking_id: i.booking_id, invoice_date: i.invoice_date, due_date: i.due_date || "",
+          line_items: i.line_items || [], discount_amount: i.discount_amount || 0,
+          discount_percentage: i.discount_percentage || 0, tax_rate: i.tax_rate || 0,
+          payment_terms: i.payment_terms || "", terms_conditions: i.terms_conditions || "", notes: i.notes || "",
+        });
+      });
+    }
+  }, [id]);
+  useEffect(() => {
+    if (form.booking_id && !id) {
       const b = bookings.find(x => x.id === form.booking_id);
       if (b && form.line_items.length === 1 && !form.line_items[0].description) {
         setForm(f => ({ ...f, line_items: [{ description: `${b.event_type?.name} — ${b.client?.name}`, quantity: 1, rate: 0, amount: 0 }] }));
       }
     }
-  }, [form.booking_id, bookings]);
+  }, [form.booking_id, bookings, id]);
 
   const updItem = (idx, k, v) => {
     const items = [...form.line_items];
@@ -47,16 +61,23 @@ export default function InvoiceForm() {
 
   async function save(submit = false) {
     try {
-      const { data } = await api.post("/invoices", form);
+      let data;
+      if (id) {
+        const res = await api.put(`/invoices/${id}`, form);
+        data = res.data;
+      } else {
+        const res = await api.post("/invoices", form);
+        data = res.data;
+      }
       if (submit) await api.post(`/invoices/${data.id}/submit`);
-      toast.success(submit ? "Submitted for approval" : "Saved as draft");
+      toast.success(submit ? "Submitted for approval" : id ? "Updated" : "Saved as draft");
       nav(`/app/invoices/${data.id}`);
     } catch (e) { toast.error(formatErr(e)); }
   }
 
   return (
     <div>
-      <PageHeader title="New invoice" />
+      <PageHeader title={id ? "Edit invoice" : "New invoice"} />
       <div className="p-8 max-w-4xl space-y-6">
         <div className="border border-zinc-200 rounded-md p-6 space-y-4">
           <div><Label>Booking *</Label>

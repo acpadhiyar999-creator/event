@@ -58,6 +58,12 @@ export default function Settings() {
     catch (e) { toast.error(formatErr(e)); }
   }
 
+  async function delET(id) { if(!confirm("Delete event type?"))return; try{await api.delete(`/event-types/${id}`); loadAll(); toast.success("Deleted");}catch(e){toast.error(formatErr(e));} }
+  async function delField(id) { if(!confirm("Delete field?"))return; try{await api.delete(`/custom-fields/${id}`); loadAll(); toast.success("Deleted");}catch(e){toast.error(formatErr(e));} }
+  async function delUser(id) { if(!confirm("Deactivate user?"))return; try{await api.delete(`/users/${id}`); loadAll(); toast.success("Done");}catch(e){toast.error(formatErr(e));} }
+  async function changeRole(id, role) { try{await api.put(`/users/${id}/role`, {role}); loadAll(); toast.success("Role updated");}catch(e){toast.error(formatErr(e));} }
+  async function delPayOpt(id) { if(!confirm("Delete option?"))return; try{await api.delete(`/payment-options/${id}`); loadAll(); toast.success("Deleted");}catch(e){toast.error(formatErr(e));} }
+
   return (
     <div>
       <PageHeader title="Settings" description="Configure your workspace." />
@@ -93,7 +99,7 @@ export default function Settings() {
                 <Input value={newET} onChange={e=>setNewET(e.target.value)} placeholder="e.g. Mehendi Ceremony" data-testid="new-et-input" />
                 <Button onClick={addET} className="bg-zinc-950 hover:bg-zinc-800" data-testid="new-et-btn"><Plus className="w-4 h-4 mr-1" />Add</Button>
               </div>
-              <div className="space-y-2">{eventTypes.map(t => <div key={t.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><span>{t.icon} {t.name}</span><span className="text-xs text-zinc-500">{t.status}</span></div>)}</div>
+              <div className="space-y-2">{eventTypes.map(t => <div key={t.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><span>{t.icon} {t.name}</span><div className="flex items-center gap-3"><span className="text-xs text-zinc-500">{t.status}</span><button onClick={()=>delET(t.id)} data-testid={`del-et-${t.id}`}><Trash2 className="w-4 h-4 text-zinc-400 hover:text-red-500" /></button></div></div>)}</div>
             </div>
           </TabsContent>
 
@@ -125,7 +131,7 @@ export default function Settings() {
                 </div>}
               </div>
               <Button onClick={addField} className="bg-zinc-950 hover:bg-zinc-800" data-testid="add-field-btn">Add field</Button>
-              <div className="mt-6 space-y-2">{fields.map(f => <div key={f.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><span>{f.field_name} <span className="text-xs text-zinc-500 ml-2">{f.field_type} • {f.field_category}</span></span></div>)}</div>
+              <div className="mt-6 space-y-2">{fields.map(f => <div key={f.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><span>{f.field_name} <span className="text-xs text-zinc-500 ml-2">{f.field_type} • {f.field_category}</span></span><button onClick={()=>delField(f.id)}><Trash2 className="w-4 h-4 text-zinc-400 hover:text-red-500" /></button></div>)}</div>
             </div>
           </TabsContent>
 
@@ -145,7 +151,11 @@ export default function Settings() {
                 <div className="col-span-2"><Label>Temporary password</Label><Input value={newUser.password} onChange={e=>setNewUser({...newUser, password: e.target.value})} /></div>
               </div>
               <Button onClick={addUser} className="bg-zinc-950 hover:bg-zinc-800" data-testid="add-user-btn">Add user</Button>
-              <div className="mt-6 space-y-2">{users.map(u => <div key={u.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><div><span className="font-medium">{u.first_name} {u.last_name}</span><span className="text-zinc-500 ml-2">{u.email}</span></div><span className="text-xs uppercase tracking-wider text-zinc-500">{u.role}</span></div>)}</div>
+              <div className="mt-6 space-y-2">{users.map(u => <div key={u.id} className="flex items-center justify-between border border-zinc-100 rounded-md p-3 text-sm"><div><span className="font-medium">{u.first_name} {u.last_name}</span><span className="text-zinc-500 ml-2">{u.email}</span></div><div className="flex items-center gap-3">
+                <select value={u.role} onChange={e=>changeRole(u.id, e.target.value)} className="text-xs border border-zinc-200 rounded h-7 px-2" data-testid={`role-${u.id}`}>{["admin","manager","employee","viewer"].map(r=><option key={r} value={r}>{r}</option>)}</select>
+                <span className="text-xs text-zinc-500">{u.status}</span>
+                <button onClick={()=>delUser(u.id)}><Trash2 className="w-4 h-4 text-zinc-400 hover:text-red-500" /></button>
+              </div></div>)}</div>
             </div>
           </TabsContent>
 
@@ -163,7 +173,7 @@ export default function Settings() {
                 <div className="col-span-2"><Label>Account details</Label><Textarea value={newPayOpt.account_details} onChange={e=>setNewPayOpt({...newPayOpt, account_details: e.target.value})} rows={3} /></div>
               </div>
               <Button onClick={addPayOpt} className="bg-zinc-950 hover:bg-zinc-800">Add option</Button>
-              <div className="mt-6 space-y-2">{payOpts.map(p => <div key={p.id} className="border border-zinc-100 rounded-md p-3 text-sm"><div className="font-medium">{p.display_name}</div><pre className="text-xs text-zinc-500 mt-1 whitespace-pre-wrap">{p.account_details}</pre></div>)}</div>
+              <div className="mt-6 space-y-2">{payOpts.map(p => <div key={p.id} className="border border-zinc-100 rounded-md p-3 text-sm flex justify-between items-start"><div><div className="font-medium">{p.display_name}</div><pre className="text-xs text-zinc-500 mt-1 whitespace-pre-wrap">{p.account_details}</pre></div><button onClick={()=>delPayOpt(p.id)}><Trash2 className="w-4 h-4 text-zinc-400 hover:text-red-500" /></button></div>)}</div>
             </div>
           </TabsContent>
 

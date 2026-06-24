@@ -363,6 +363,82 @@ async def update_profile(data: ProfileUpdate, user: dict = Depends(get_current_u
     return strip_id(u)
 
 
+class PlanIn(BaseModel):
+    name: str
+    duration_days: int
+    price: float
+    description: Optional[str] = ""
+    is_active: bool = True
+
+
+@api.get("/plans")
+async def list_plans(user: dict = Depends(get_current_user)):
+    items = await db.plans.find({"is_active": True}).sort("price", 1).to_list(100)
+    return [strip_id(i) for i in items]
+
+
+@api.get("/subscription")
+async def my_subscription(user: dict = Depends(get_current_user)):
+    if not user.get("company_id"):
+        raise HTTPException(404, "No company")
+    c = await db.companies.find_one({"id": user["company_id"]})
+    plan = None
+    if c.get("plan_id"):
+        plan = await db.plans.find_one({"id": c["plan_id"]})
+    expires = c.get("subscription_expires_at")
+    days_remaining = None
+    if expires:
+        try:
+            exp_dt = datetime.fromisoformat(expires.replace("Z", "+00:00"))
+            days_remaining = (exp_dt.date() - datetime.now(timezone.utc).date()).days
+        except Exception: pass
+    return {"status": c.get("subscription_status", "trial"), "plan": strip_id(plan) if plan else None, "expires_at": expires, "days_remaining": days_remaining}
+
+
+@api.get("/super-admin/plans")
+async def sa_list_plans(user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    items = await db.plans.find({}).to_list(100)
+    return [strip_id(i) for i in items]
+
+
+@api.post("/super-admin/plans")
+async def sa_create_plan(data: PlanIn, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    doc = {"id": new_id(), **data.model_dump(), "created_at": now_iso()}
+    await db.plans.insert_one(doc)
+    return strip_id(doc)
+
+
+@api.put("/super-admin/plans/{plan_id}")
+async def sa_update_plan(plan_id: str, data: PlanIn, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    await db.plans.update_one({"id": plan_id}, {"$set": data.model_dump()})
+    return strip_id(await db.plans.find_one({"id": plan_id}))
+
+
+@api.delete("/super-admin/plans/{plan_id}")
+async def sa_delete_plan(plan_id: str, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    await db.plans.delete_one({"id": plan_id})
+    return {"ok": True}
+
+
+@api.post("/super-admin/companies/{company_id}/assign-plan")
+async def sa_assign_plan(company_id: str, payload: dict, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    plan_id = payload.get("plan_id")
+    plan = await db.plans.find_one({"id": plan_id})
+    if not plan:
+        raise HTTPException(404, "Plan not found")
+    expires = (datetime.now(timezone.utc) + timedelta(days=plan["duration_days"])).isoformat()
+    await db.companies.update_one({"id": company_id}, {"$set": {
+        "plan_id": plan_id, "subscription_status": "active", "subscription_expires_at": expires,
+        "subscription_plan": plan["name"],
+    }})
+    return {"ok": True, "expires_at": expires, "plan": plan["name"]}
+
+
 @api.post("/auth/register")
 async def register(data: RegisterIn, response: Response):
     email = data.email.lower()
@@ -1393,6 +1469,15 @@ async def seed():
     await db.users.create_index("email", unique=True)
     await db.bookings.create_index([("company_id", 1), ("event_date", -1)])
     await db.invoices.create_index([("company_id", 1), ("invoice_number", 1)], unique=True)
+
+    # seed default plans
+    if await db.plans.count_documents({}) == 0:
+        for p in [
+            {"name": "Monthly", "duration_days": 30, "price": 999, "description": "Best for small studios", "is_active": True},
+            {"name": "Quarterly", "duration_days": 90, "price": 2499, "description": "Save 17% — 3 months", "is_active": True},
+            {"name": "Yearly", "duration_days": 365, "price": 8999, "description": "Save 25% — 12 months", "is_active": True},
+        ]:
+            await db.plans.insert_one({"id": new_id(), **p, "created_at": now_iso()})
 
     # company types
     if await db.company_types.count_documents({}) == 0:

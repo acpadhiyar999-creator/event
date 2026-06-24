@@ -19,6 +19,7 @@ import InvoiceForm from "@/pages/InvoiceForm";
 import Settings from "@/pages/Settings";
 import Activity from "@/pages/Activity";
 import Profile from "@/pages/Profile";
+import Subscription from "@/pages/Subscription";
 import SuperAdmin from "@/pages/SuperAdmin";
 
 function PrivateRoute({ children }) {
@@ -59,6 +60,7 @@ function App() {
             <Route path="settings" element={<Settings />} />
             <Route path="activity" element={<Activity />} />
             <Route path="profile" element={<Profile />} />
+            <Route path="subscription" element={<Subscription />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -45,6 +45,7 @@ function SidebarContent({ onNav }) {
           <DropdownMenuContent align="end" className="w-56">
             <div className="p-2 text-xs text-zinc-500"><b className="block text-zinc-900">{company?.name}</b>{user?.email}</div>
             <DropdownMenuItem onClick={()=>{nav("/app/profile"); onNav && onNav();}} data-testid="menu-profile"><UserIcon className="w-4 h-4 mr-2" /> Profile</DropdownMenuItem>
+            {user?.role === "admin" && <DropdownMenuItem onClick={()=>{nav("/app/subscription"); onNav && onNav();}} data-testid="menu-subscription">Subscription</DropdownMenuItem>}
             <DropdownMenuItem onClick={async()=>{await logout(); nav("/login");}} data-testid="logout-btn"><LogOut className="w-4 h-4 mr-2" /> Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

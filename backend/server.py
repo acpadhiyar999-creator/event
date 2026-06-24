@@ -1059,6 +1059,19 @@ async def invoice_pdf(invoice_id: str, user: dict = Depends(get_current_user)):
 
     doc.build(story)
     buf.seek(0)
+    # Merge with event type PDF template if any
+    et = await db.event_types.find_one({"id": (booking or {}).get("event_type_id")}) if booking else None
+    template_path = (et or {}).get("pdf_template_path")
+    if template_path and Path(template_path).exists():
+        try:
+            writer = PdfWriter()
+            for p in PdfReader(buf).pages: writer.add_page(p)
+            for p in PdfReader(template_path).pages: writer.add_page(p)
+            out = BytesIO(); writer.write(out); out.seek(0)
+            return StreamingResponse(out, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{inv["invoice_number"]}.pdf"'})
+        except Exception as e:
+            logger.warning(f"PDF merge failed: {e}")
+            buf.seek(0)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{inv["invoice_number"]}.pdf"'})
 
 
@@ -1601,7 +1614,115 @@ async def seed():
         "show_on_invoice": True, "deleted_at": None, "created_at": now_iso(),
     })
 
+    if await db.plans.count_documents({}) == 0:
+        await db.plans.insert_many([
+            {"id": new_id(), "name": "Monthly", "duration_days": 30, "price": 999, "description": "Billed monthly", "is_active": True, "created_at": now_iso()},
+            {"id": new_id(), "name": "Quarterly", "duration_days": 90, "price": 2499, "description": "Save ~17%", "is_active": True, "created_at": now_iso()},
+            {"id": new_id(), "name": "Yearly", "duration_days": 365, "price": 8999, "description": "Save ~25%", "is_active": True, "created_at": now_iso()},
+        ])
     logger.info("✓ Seed data created")
+
+
+
+from fastapi import UploadFile, File
+from pypdf import PdfReader, PdfWriter
+UPLOAD_DIR = ROOT_DIR / "uploads" / "event_type_pdfs"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+class PlanIn(BaseModel):
+    name: str
+    duration_days: int
+    price: float
+    description: Optional[str] = ""
+    is_active: bool = True
+
+class PlatformSettingsIn(BaseModel):
+    razorpay_key_id: Optional[str] = None
+    razorpay_key_secret: Optional[str] = None
+    razorpay_webhook_secret: Optional[str] = None
+    razorpay_mode: Optional[str] = "test"
+
+@api.get("/plans")
+async def list_plans(user: dict = Depends(get_current_user)):
+    items = await db.plans.find({"is_active": True}).sort("duration_days", 1).to_list(50)
+    return [strip_id(p) for p in items]
+
+@api.post("/super-admin/plans")
+async def create_plan(data: PlanIn, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    doc = {"id": new_id(), **data.model_dump(), "created_at": now_iso()}
+    await db.plans.insert_one(doc)
+    return strip_id(doc)
+
+@api.put("/super-admin/plans/{plan_id}")
+async def update_plan(plan_id: str, data: PlanIn, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    await db.plans.update_one({"id": plan_id}, {"$set": data.model_dump()})
+    return {"ok": True}
+
+@api.delete("/super-admin/plans/{plan_id}")
+async def delete_plan(plan_id: str, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    await db.plans.update_one({"id": plan_id}, {"$set": {"is_active": False}})
+    return {"ok": True}
+
+@api.get("/super-admin/platform-settings")
+async def get_platform_settings(user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    s = await db.platform_settings.find_one({"id": "global"})
+    if not s: return {"razorpay_mode": "test"}
+    s = strip_id(s)
+    if s.get("razorpay_key_secret"): s["razorpay_key_secret"] = "***" + s["razorpay_key_secret"][-4:]
+    return s
+
+@api.put("/super-admin/platform-settings")
+async def update_platform_settings(data: PlatformSettingsIn, user: dict = Depends(get_current_user)):
+    await require_role(user, ["super_admin"])
+    updates = {k: v for k, v in data.model_dump().items() if v is not None and v != ""}
+    updates["updated_at"] = now_iso()
+    await db.platform_settings.update_one({"id": "global"}, {"$set": updates, "$setOnInsert": {"id": "global"}}, upsert=True)
+    return {"ok": True}
+
+@api.post("/subscription/checkout")
+async def subscription_checkout(payload: dict, user: dict = Depends(get_current_user)):
+    await require_role(user, ["admin"])
+    plan_id = payload.get("plan_id")
+    plan = await db.plans.find_one({"id": plan_id, "is_active": True})
+    if not plan: raise HTTPException(404, "Plan not found")
+    settings = await db.platform_settings.find_one({"id": "global"}) or {}
+    if not settings.get("razorpay_key_id"):
+        raise HTTPException(503, "Razorpay not configured by platform admin yet.")
+    order_id = f"order_{new_id()[:12]}"
+    await db.subscription_orders.insert_one({
+        "id": new_id(), "company_id": user["company_id"], "plan_id": plan_id,
+        "order_id": order_id, "amount": plan["price"], "status": "created",
+        "duration_days": plan["duration_days"], "created_at": now_iso(),
+    })
+    return {"order_id": order_id, "amount": plan["price"], "key_id": settings["razorpay_key_id"], "plan_name": plan["name"]}
+
+@api.post("/event-types/{etype_id}/pdf")
+async def upload_event_type_pdf(etype_id: str, file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    await require_role(user, ["admin"])
+    et = await db.event_types.find_one({"id": etype_id, "company_id": user["company_id"]})
+    if not et: raise HTTPException(404, "Event type not found")
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(400, "Only PDF files allowed")
+    path = UPLOAD_DIR / f"{etype_id}.pdf"
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024: raise HTTPException(400, "Max 10MB")
+    path.write_bytes(content)
+    await db.event_types.update_one({"id": etype_id}, {"$set": {"pdf_template_path": str(path), "pdf_template_name": file.filename}})
+    return {"ok": True, "filename": file.filename}
+
+@api.delete("/event-types/{etype_id}/pdf")
+async def delete_event_type_pdf(etype_id: str, user: dict = Depends(get_current_user)):
+    await require_role(user, ["admin"])
+    et = await db.event_types.find_one({"id": etype_id, "company_id": user["company_id"]})
+    if not et: raise HTTPException(404, "Not found")
+    pth = et.get("pdf_template_path")
+    if pth and Path(pth).exists(): Path(pth).unlink()
+    await db.event_types.update_one({"id": etype_id}, {"$unset": {"pdf_template_path": "", "pdf_template_name": ""}})
+    return {"ok": True}
 
 
 # Mount router & middleware

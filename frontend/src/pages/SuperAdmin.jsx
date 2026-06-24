@@ -83,11 +83,7 @@ export default function SuperAdmin() {
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
-  );
-}
-estid="plan-name" />
+<input placeholder="Name" value={newPlan.name} onChange={e=>setNewPlan({...newPlan, name:e.target.value})} className="border border-zinc-200 rounded h-9 px-2 text-sm" data-testid="plan-name" />
             <input type="number" placeholder="Days" value={newPlan.duration_days} onChange={e=>setNewPlan({...newPlan, duration_days:Number(e.target.value)})} className="border border-zinc-200 rounded h-9 px-2 text-sm" />
             <input type="number" placeholder="Price ₹" value={newPlan.price} onChange={e=>setNewPlan({...newPlan, price:Number(e.target.value)})} className="border border-zinc-200 rounded h-9 px-2 text-sm" data-testid="plan-price" />
             <input placeholder="Description" value={newPlan.description} onChange={e=>setNewPlan({...newPlan, description:e.target.value})} className="border border-zinc-200 rounded h-9 px-2 text-sm" />

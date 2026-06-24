@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { api, fmtDate, formatErr } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/Common";
+import Pagination, { usePaged } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import Pagination, { usePaged } from "@/components/Pagination";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +17,8 @@ export default function Clients() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
+  const [page, setPage] = useState(1);
+  const { slice, pages, total } = usePaged(items, page);
 
   const load = () => api.get("/clients").then(r => setItems(r.data));
   useEffect(() => { load(); }, []);

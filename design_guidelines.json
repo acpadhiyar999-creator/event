@@ -1,0 +1,113 @@
+{
+  "theme_and_archetype": {
+    "archetype": "Archetype 4 (Swiss & High-Contrast)",
+    "theme": "Light",
+    "rationale": "For an Event Service Manager SaaS, clarity and efficiency are paramount. Following a Linear/Stripe modern aesthetic, we utilize a strictly high-contrast, mostly monochrome palette with rigid geometric alignments. It communicates authority, precision, and a premium tool feel."
+  },
+  "color_system": {
+    "background": {
+      "main": "#FFFFFF",
+      "secondary": "#F9FAFB",
+      "muted": "#F3F4F6"
+    },
+    "text": {
+      "primary": "#0A0A0A",
+      "secondary": "#52525B",
+      "tertiary": "#A1A1AA"
+    },
+    "border": {
+      "default": "#E5E5E5",
+      "focus": "#0A0A0A"
+    },
+    "brand_accent": {
+      "primary": "#0A0A0A",
+      "primary_hover": "#27272A",
+      "primary_foreground": "#FFFFFF"
+    },
+    "semantic": {
+      "success": "#008A2E",
+      "success_bg": "#E6F6EB",
+      "warning": "#FFB020",
+      "warning_bg": "#FFF8EB",
+      "danger": "#E50000",
+      "danger_bg": "#FCE5E5",
+      "info": "#0052FF",
+      "info_bg": "#E5EEFF"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Cabinet Grotesk",
+      "body": "Manrope",
+      "data_and_mono": "JetBrains Mono"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl tracking-tight font-semibold",
+      "h2": "text-2xl sm:text-3xl tracking-tight font-medium",
+      "h3": "text-xl font-medium",
+      "body": "text-sm text-secondary leading-relaxed",
+      "labels": "text-xs font-semibold tracking-[0.05em] uppercase",
+      "data": "font-mono text-sm tracking-tight"
+    }
+  },
+  "spacing_and_layout": {
+    "strategy": "The Control Room Grid",
+    "rules": [
+      "Use strict grids with 'gap-4' or 'gap-6'.",
+      "Padding inside cards must be generous (p-6) to ensure breathing room from the 1px borders.",
+      "Never use drop shadows for standard cards; rely on 1px '#E5E5E5' borders.",
+      "Main app layout: Fixed left sidebar (w-64) with thin right border. Top header with thin bottom border. Content area scrolls.",
+      "Marketing landing page: Generous vertical spacing (py-24 to py-32) with overlapping elements and strong typographic hierarchy."
+    ]
+  },
+  "component_guidelines": {
+    "cards": "Flat background '#FFFFFF', 1px border '#E5E5E5', no shadow. On hover, translate-y-[-2px] transition-transform.",
+    "buttons": "Square or rounded-md (max 6px). Primary buttons are pure black '#0A0A0A' with white text. Secondary buttons are outline with '#E5E5E5' border and '#0A0A0A' text. Use strict padding.",
+    "inputs": "Shadcn standard but customized to have 'rounded-md', focus ring is black 'ring-black'.",
+    "tables": "Edge-to-edge inside their containers or simple 1px border around. Row hover is '#F9FAFB'. Headers use 'text-xs uppercase tracking-wider text-secondary'.",
+    "status_badges": "Small, rounded-full, subtle background with strong text color (e.g. bg-success_bg text-success).",
+    "modals_and_drawers": "Backdrop blur (backdrop-blur-sm bg-black/20). Container uses pure white with 1px border."
+  },
+  "motion_and_interactions": {
+    "hover_states": "All interactive elements must change state. Background shifts slightly darker, or borders darken.",
+    "transitions": "Use 'transition-all duration-200 ease-in-out' universally.",
+    "page_load": "Staggered fade-in for dashboard widgets."
+  },
+  "media_and_assets": {
+    "icons_library": "lucide-react (flat, 1.5px stroke width)",
+    "images": [
+      {
+        "category": "marketing_hero",
+        "url": "https://images.pexels.com/photos/5918384/pexels-photo-5918384.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Modern office collaboration, stylish workspace, to be used in the landing page hero or about section."
+      },
+      {
+        "category": "marketing_feature",
+        "url": "https://images.pexels.com/photos/14581440/pexels-photo-14581440.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Professional event planner setting up, ideal for feature section showcasing the creative side of the business."
+      },
+      {
+        "category": "avatar_1",
+        "url": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwzfHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjIyNDM2MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Female professional avatar for dashboard/team list."
+      },
+      {
+        "category": "avatar_2",
+        "url": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBoZWFkc2hvdCUyMHBvcnRyYWl0fGVufDB8fHx8MTc4MjIyNDM2MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Male professional avatar for dashboard/team list."
+      }
+    ]
+  },
+  "pages_and_features": {
+    "landing_page": "High visual impact. Bold 'Cabinet Grotesk' headlines. Clean feature grids (Bento layout). Clear CTA to signup.",
+    "auth_wizard": "Clean, centered card on an off-white background. 5-step onboarding wizard with progress indicator.",
+    "dashboard_home": "Control Room Grid. Top left: Total Revenue. Top right: Upcoming Bookings. Bottom: Chart & pending approvals.",
+    "bookings_module": "Tabs for List/Calendar. Calendar uses custom styled cells. List is a dense data table. Detail view opens in a slide-out drawer or clean sub-page.",
+    "invoices_module": "F-Pattern layout. Top KPIs for outstanding amounts. Table below with clear status badges (Paid, Draft, Sent).",
+    "settings_superadmin": "Vertical left tabs inside the main container. Clean form layouts with 'max-w-2xl' to prevent wide input stretching."
+  },
+  "accessibility_and_testing": {
+    "contrast": "Ensure text contrast meets APCA/WCAG standards.",
+    "testing": "All interactive and key informational elements MUST include a 'data-testid' attribute (e.g., data-testid='create-invoice-button', data-testid='revenue-metric-card')."
+  }
+}
